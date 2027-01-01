@@ -1,0 +1,6 @@
+{
+  "name": "Money Manager",
+  "description": "Complete Indian Rupee (INR) investment portfolio management system with Mutual Funds & SIP, Stocks, Gold & Silver, FD/RD, PPF/EPF/NPS, Bonds, Real Estate, financial calculators, projections, PDF/Excel reports, reminders, and AI Wealth Assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Money Manager</string>
+    <string name="location_guide_title">Automatic GPS Attendance</string>
+    <string name="location_guide_subtitle">Two quick permissions let MY MONEY MANAGER detect your workplace arrival and departure automatically.</string>
+    <string name="location_reason_geofence_title">Works Even When App Is Closed</string>
+    <string name="location_reason_geofence_body">Background location allows Android geofencing to detect when you enter or leave your saved workplace radius (e.g., 100m) without opening the app.</string>
+    <string name="location_reason_salary_title">Accurate Hours &amp; Salary Sync</string>
+    <string name="location_reason_salary_body">Real arrival and exit times automatically calculate daily working hours, overtime, and monthly payable salary.</string>
+    <string name="location_reason_privacy_title">Private &amp; Personal Only</string>
+    <string name="location_reason_privacy_body">Your GPS coordinates stay strictly in your personal account for your own attendance and are never shared. You can use manual marking anytime.</string>
+    <string name="location_step1_title">Step 1: Precise Location</string>
+    <string name="location_step1_body">Required to verify you are genuinely inside your workplace radius (such as 100 meters) instead of an approximate neighborhood.</string>
+    <string name="location_step2_title">Step 2: Background Location (Allow all the time)</string>
+    <string name="location_step2_body">Prominent Disclosure: MY MONEY MANAGER collects location data in the background solely to trigger automatic workplace check-in and check-out geofences even when the app is closed or not in use.</string>
+    <string name="location_step2_android11_hint">Android will open Location Settings — select \"Allow all the time\" and return here.</string>
+    <string name="location_limitations_title">Android Reliability &amp; Limitations</string>
+    <string name="location_limitations_body">• Automatic geofencing pauses if device GPS is off, permissions are revoked, or the app is force-stopped.\n• Aggressive battery savers on some devices may delay geofence alerts.\n• We never fake GPS verification — if GPS is unavailable, tap any calendar day to log attendance manually.</string>
+    <string name="location_action_grant_fine">Allow Precise Location</string>
+    <string name="location_action_upgrade_fine">Switch to Precise Location</string>
+    <string name="location_action_grant_bg">Allow Background Location</string>
+    <string name="location_action_open_settings">Open App Location Settings</string>
+    <string name="location_action_enable_gps">Turn On Device GPS</string>
+    <string name="location_action_use_manual">Not Now — Use Manual Mode</string>
+</resources>

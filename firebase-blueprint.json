@@ -1,0 +1,395 @@
+{
+  "entities": {
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Linked bank, cash, demat, or wallet account used to fund investments and receive sale proceeds or income.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "accountType": { "type": "string", "enum": ["BANK", "CASH", "DEMAT", "WALLET"] },
+        "bankName": { "type": "string" },
+        "balance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "accountType", "bankName", "balance", "createdAt", "updatedAt"]
+    },
+    "Investment": {
+      "title": "Investment",
+      "description": "Investment holding across Mutual Funds/SIP, Stocks, Gold/Silver, FD/RD, Retirement (PPF/EPF/NPS), Bonds/Govt Savings, Real Estate, and Custom assets.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["MUTUAL_FUND", "STOCK", "GOLD_SILVER", "FD_RD", "RETIREMENT", "BONDS_GOVT", "REAL_ESTATE", "CUSTOM"] },
+        "subType": { "type": "string" },
+        "customCategory": { "type": "string" },
+        "symbol": { "type": "string" },
+        "exchange": { "type": "string" },
+        "institution": { "type": "string" },
+        "accountRef": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "PAUSED", "STOPPED", "MATURED", "SOLD"] },
+        "priceSource": { "type": "string", "enum": ["MANUAL", "ESTIMATED", "VERIFIED_MARKET"] },
+        "priceUpdatedDate": { "type": "string" },
+        "investedPrincipal": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "realizedProfit": { "type": "number" },
+        "incomeReceived": { "type": "number" },
+        "feesAndTaxes": { "type": "number" },
+        "unitsOrQuantity": { "type": "number" },
+        "avgBuyPrice": { "type": "number" },
+        "currentUnitPrice": { "type": "number" },
+        "monthlySipAmount": { "type": "number" },
+        "expectedReturnRate": { "type": "number" },
+        "employerContribution": { "type": "number" },
+        "monthlyRentalIncome": { "type": "number" },
+        "additionalExpenses": { "type": "number" },
+        "compounding": { "type": "string", "enum": ["QUARTERLY", "MONTHLY", "HALF_YEARLY", "YEARLY", "SIMPLE"] },
+        "startDate": { "type": "string" },
+        "maturityDate": { "type": "string" },
+        "linkedAccountId": { "type": "string" },
+        "sipDayOfMonth": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "name", "category", "subType", "customCategory", "symbol", "exchange",
+        "institution", "accountRef", "status", "priceSource", "priceUpdatedDate",
+        "investedPrincipal", "currentValue", "realizedProfit", "incomeReceived", "feesAndTaxes",
+        "unitsOrQuantity", "avgBuyPrice", "currentUnitPrice", "monthlySipAmount",
+        "expectedReturnRate", "employerContribution", "monthlyRentalIncome", "additionalExpenses",
+        "compounding", "startDate", "maturityDate", "linkedAccountId", "sipDayOfMonth",
+        "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "InvestmentTransaction": {
+      "title": "InvestmentTransaction",
+      "description": "Immutable cashflow and audit log entry for investments.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "investmentId": { "type": "string" },
+        "investmentName": { "type": "string" },
+        "category": { "type": "string" },
+        "txType": { "type": "string" },
+        "amount": { "type": "number" },
+        "units": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "fees": { "type": "number" },
+        "realizedGain": { "type": "number" },
+        "txDate": { "type": "string" },
+        "accountId": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "investmentId", "investmentName", "category", "txType",
+        "amount", "units", "unitPrice", "fees", "realizedGain", "txDate",
+        "accountId", "notes", "createdAt"
+      ]
+    },
+    "InvestmentReminder": {
+      "title": "InvestmentReminder",
+      "description": "Scheduled investment reminder.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "investmentId": { "type": "string" },
+        "title": { "type": "string" },
+        "reminderType": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "amount": { "type": "number" },
+        "recurringMonthly": { "type": "boolean" },
+        "completed": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "investmentId", "title", "reminderType", "dueDate",
+        "amount", "recurringMonthly", "completed", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "InvestmentGoal": {
+      "title": "InvestmentGoal",
+      "description": "Personal wealth goal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "targetAmount": { "type": "number" },
+        "currentAllocated": { "type": "number" },
+        "targetYear": { "type": "integer" },
+        "expectedReturn": { "type": "number" },
+        "inflationRate": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "name", "targetAmount", "currentAllocated", "targetYear",
+        "expectedReturn", "inflationRate", "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Personal daily job attendance record keyed by YYYY-MM-DD to prevent duplicate records per date.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "date": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["PRESENT", "ABSENT", "HALF_DAY", "PAID_LEAVE", "UNPAID_LEAVE", "WEEKLY_OFF", "PUBLIC_HOLIDAY"]
+        },
+        "checkInTime": { "type": "string" },
+        "checkOutTime": { "type": "string" },
+        "workingHours": { "type": "number" },
+        "overtimeHours": { "type": "number" },
+        "jobName": { "type": "string" },
+        "notes": { "type": "string" },
+        "locationLabel": { "type": "string" },
+        "workplaceId": { "type": "string" },
+        "gpsVerified": { "type": "boolean" },
+        "gpsLat": { "type": "number" },
+        "gpsLng": { "type": "number" },
+        "gpsAccuracyMeters": { "type": "number" },
+        "lateArrival": { "type": "boolean" },
+        "earlyDeparture": { "type": "boolean" },
+        "autoMarked": { "type": "boolean" },
+        "manualCorrectionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "date", "status", "checkInTime", "checkOutTime", "workingHours",
+        "overtimeHours", "jobName", "notes", "locationLabel", "workplaceId",
+        "gpsVerified", "gpsLat", "gpsLng", "gpsAccuracyMeters", "lateArrival",
+        "earlyDeparture", "autoMarked", "manualCorrectionNote", "createdAt", "updatedAt"
+      ]
+    },
+    "WorkplaceLocation": {
+      "title": "WorkplaceLocation",
+      "description": "Personal workplace GPS geofence coordinates, radius, and daily schedule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "radiusMeters": { "type": "number" },
+        "checkInStartTime": { "type": "string" },
+        "checkOutEndTime": { "type": "string" },
+        "graceMinutes": { "type": "integer" },
+        "absentCutoffTime": { "type": "string" },
+        "geofenceEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "name", "address", "latitude", "longitude", "radiusMeters",
+        "checkInStartTime", "checkOutEndTime", "graceMinutes", "absentCutoffTime",
+        "geofenceEnabled", "createdAt", "updatedAt"
+      ]
+    },
+    "SalaryAttendanceConfig": {
+      "title": "SalaryAttendanceConfig",
+      "description": "Personal salary integration rules, half-day/leave/weekly-off policies, overtime rate, and attendance reminder times.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "jobCompanyName": { "type": "string" },
+        "salaryMode": { "type": "string", "enum": ["MONTHLY", "DAILY"] },
+        "monthlyBasicSalary": { "type": "number" },
+        "dailySalaryRate": { "type": "number" },
+        "workingDaysPerMonth": { "type": "integer" },
+        "dailyCalcMethod": { "type": "string", "enum": ["FIXED_WORKING_DAYS", "CALENDAR_DAYS", "ACTUAL_WORKING_DAYS"] },
+        "halfDayWeight": { "type": "number" },
+        "paidLeavePaid": { "type": "boolean" },
+        "weeklyOffPaid": { "type": "boolean" },
+        "publicHolidayPaid": { "type": "boolean" },
+        "standardDailyHours": { "type": "number" },
+        "overtimeHourlyRate": { "type": "number" },
+        "manualOtherDeductions": { "type": "number" },
+        "manualDeductionsIncludeAttendance": { "type": "boolean" },
+        "weeklyOffDay": { "type": "integer" },
+        "autoAbsentEnabled": { "type": "boolean" },
+        "checkInReminderTime": { "type": "string" },
+        "checkOutReminderTime": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "jobCompanyName", "salaryMode", "monthlyBasicSalary", "dailySalaryRate",
+        "workingDaysPerMonth", "dailyCalcMethod", "halfDayWeight", "paidLeavePaid",
+        "weeklyOffPaid", "publicHolidayPaid", "standardDailyHours", "overtimeHourlyRate",
+        "manualOtherDeductions", "manualDeductionsIncludeAttendance", "weeklyOffDay",
+        "autoAbsentEnabled", "checkInReminderTime", "checkOutReminderTime",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AttendanceAuditLog": {
+      "title": "AttendanceAuditLog",
+      "description": "Immutable audit log for GPS check-in/out, auto-absent marks, and manual attendance corrections.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "date": { "type": "string" },
+        "action": { "type": "string", "enum": ["GPS_CHECK_IN", "GPS_CHECK_OUT", "AUTO_ABSENT", "MANUAL_MARK", "MANUAL_CORRECTION"] },
+        "previousStatus": { "type": "string" },
+        "newStatus": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "date", "action", "previousStatus", "newStatus", "details", "createdAt"]
+    },
+    "DailyExpense": {
+      "title": "DailyExpense",
+      "description": "Personal daily expense entry in INR with category, payment mode, date, and optional linked Bank/Cash account deduction.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "enum": ["FOOD_DINING", "GROCERIES", "TRANSPORT_FUEL", "BILLS_UTILITIES", "RENT_HOME", "HEALTH_MEDICAL", "SHOPPING", "EDUCATION", "ENTERTAINMENT", "FAMILY_SOCIAL", "EMI_LOAN", "OTHER"] },
+        "customCategory": { "type": "string" },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "CASH", "DEBIT_CARD", "CREDIT_CARD", "BANK_TRANSFER", "WALLET"] },
+        "expenseDate": { "type": "string" },
+        "linkedAccountId": { "type": "string" },
+        "deductedFromAccount": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "title", "amount", "category", "customCategory", "paymentMethod",
+        "expenseDate", "linkedAccountId", "deductedFromAccount", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "ExpenseBudget": {
+      "title": "ExpenseBudget",
+      "description": "Monthly overall or per-category spending budget limit in INR keyed by YYYY-MM_CATEGORY.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "yearMonth": { "type": "string" },
+        "category": { "type": "string" },
+        "limitAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "yearMonth", "category", "limitAmount", "createdAt", "updatedAt"]
+    },
+    "MonthlyIncome": {
+      "title": "MonthlyIncome",
+      "description": "Personal extra monthly income entry (salary adjustment, business, freelance, bonus, rental, gift, or other) in INR with optional linked Bank/Cash account credit.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "source": {
+          "type": "string",
+          "enum": ["SALARY_MANUAL", "BUSINESS", "FREELANCE", "BONUS_INCENTIVE", "RENTAL", "INTEREST_DIVIDEND", "GIFT_FAMILY", "OTHER"]
+        },
+        "customSource": { "type": "string" },
+        "incomeDate": { "type": "string" },
+        "linkedAccountId": { "type": "string" },
+        "creditedToAccount": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "title", "amount", "source", "customSource",
+        "incomeDate", "linkedAccountId", "creditedToAccount", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "BankBalanceState": {
+      "title": "BankBalanceState",
+      "description": "Authoritative live Bank Balance ledger state stored at /users/{userId}/bank_balance_state/current. All Expense and SIP/Buy entries deduct directly here and from linked BankAccount docs, strictly separated from Gross Salary settings/attendance.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "totalBankBalance": { "type": "number" },
+        "totalExpenseDebits": { "type": "number" },
+        "totalSipDebits": { "type": "number" },
+        "totalApprovedSalaryCredits": { "type": "number" },
+        "totalOtherBankDeposits": { "type": "number" },
+        "lastActionType": {
+          "type": "string",
+          "enum": [
+            "INITIAL_SYNC", "EXPENSE_DEBIT", "EXPENSE_REFUND_CREDIT",
+            "SIP_DEBIT", "INVESTMENT_BUY_DEBIT", "INVESTMENT_FEE_DEBIT",
+            "INVESTMENT_PAYOUT_CREDIT", "SALARY_APPROVAL_CREDIT",
+            "BANK_DEPOSIT_CREDIT", "ACCOUNT_BALANCE_SET"
+          ]
+        },
+        "lastActionNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "totalBankBalance", "totalExpenseDebits", "totalSipDebits",
+        "totalApprovedSalaryCredits", "totalOtherBankDeposits",
+        "lastActionType", "lastActionNote", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "User's bank, cash, and demat accounts."
+    },
+    "/users/{userId}/bank_balance_state/{stateId}": {
+      "schema": { "$ref": "#/entities/BankBalanceState" },
+      "description": "User's live aggregate Bank Balance state (singleton doc 'current'), strictly separated from Gross Salary."
+    },
+    "/users/{userId}/investments/{investmentId}": {
+      "schema": { "$ref": "#/entities/Investment" },
+      "description": "User's investment portfolio holdings."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/InvestmentTransaction" },
+      "description": "User's investment transactions and audit trail (SIP/Buy require Bank Account ID)."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/InvestmentReminder" },
+      "description": "User's investment reminders."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/InvestmentGoal" },
+      "description": "User's wealth goals."
+    },
+    "/users/{userId}/attendance/{dateId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Personal daily job attendance keyed by YYYY-MM-DD (prevents duplicates)."
+    },
+    "/users/{userId}/workplaces/{workplaceId}": {
+      "schema": { "$ref": "#/entities/WorkplaceLocation" },
+      "description": "Personal workplace GPS geofence locations."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SalaryAttendanceConfig" },
+      "description": "Personal gross salary and attendance calculation settings (never deducted by expenses or SIP)."
+    },
+    "/users/{userId}/attendance_audit/{auditId}": {
+      "schema": { "$ref": "#/entities/AttendanceAuditLog" },
+      "description": "Immutable audit log for attendance actions and corrections."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/DailyExpense" },
+      "description": "User's daily INR expense entries (enforced Bank/Cash Account deduction)."
+    },
+    "/users/{userId}/expense_budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/ExpenseBudget" },
+      "description": "User's monthly overall and category expense budgets."
+    },
+    "/users/{userId}/incomes/{incomeId}": {
+      "schema": { "$ref": "#/entities/MonthlyIncome" },
+      "description": "User's approved salary credits and other bank deposit entries."
+    }
+  }
+}

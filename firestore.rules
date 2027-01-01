@@ -1,0 +1,1162 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateDocId(id) {
+      return id is string && id.size() == 10 && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'MUTUAL_FUND', 'STOCK', 'GOLD_SILVER', 'FD_RD',
+        'RETIREMENT', 'BONDS_GOVT', 'REAL_ESTATE', 'CUSTOM'
+      ];
+    }
+
+    function isValidStatus(status) {
+      return status in ['ACTIVE', 'PAUSED', 'STOPPED', 'MATURED', 'SOLD'];
+    }
+
+    function isValidPriceSource(src) {
+      return src in ['MANUAL', 'ESTIMATED', 'VERIFIED_MARKET'];
+    }
+
+    function isValidCompounding(comp) {
+      return comp in ['QUARTERLY', 'MONTHLY', 'HALF_YEARLY', 'YEARLY', 'SIMPLE'];
+    }
+
+    function isValidAccountType(t) {
+      return t in ['BANK', 'CASH', 'DEMAT', 'WALLET'];
+    }
+
+    function isValidTxType(t) {
+      return t in [
+        'BUY', 'SIP_INSTALLMENT', 'SELL', 'DIVIDEND', 'INTEREST',
+        'COUPON', 'RENTAL', 'FEE_TAX', 'VALUATION_UPDATE', 'STATUS_CHANGE', 'CORRECTION'
+      ];
+    }
+
+    function isValidReminderType(t) {
+      return t in [
+        'SIP_DUE', 'SIP_MISSED', 'FD_INTEREST_PAYOUT', 'FD_MATURITY',
+        'EMI_DUE', 'RD_DEPOSIT', 'BOND_INTEREST', 'PPF_CONTRIBUTION',
+        'GOAL_TARGET', 'CUSTOM'
+      ];
+    }
+
+    function isValidAttendanceStatus(s) {
+      return s in [
+        'PRESENT', 'ABSENT', 'HALF_DAY', 'PAID_LEAVE',
+        'UNPAID_LEAVE', 'WEEKLY_OFF', 'PUBLIC_HOLIDAY'
+      ];
+    }
+
+    function isValidSalaryMode(m) {
+      return m in ['MONTHLY', 'DAILY'];
+    }
+
+    function isValidDailyCalcMethod(m) {
+      return m in ['FIXED_WORKING_DAYS', 'CALENDAR_DAYS', 'ACTUAL_WORKING_DAYS'];
+    }
+
+    function isValidAttendanceAuditAction(a) {
+      return a in ['GPS_CHECK_IN', 'GPS_CHECK_OUT', 'AUTO_ABSENT', 'MANUAL_MARK', 'MANUAL_CORRECTION'];
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() <= 20;
+    }
+
+    function isValidExpenseCategory(c) {
+      return c in [
+        'FOOD_DINING', 'GROCERIES', 'TRANSPORT_FUEL', 'BILLS_UTILITIES',
+        'RENT_HOME', 'HEALTH_MEDICAL', 'SHOPPING', 'EDUCATION',
+        'ENTERTAINMENT', 'FAMILY_SOCIAL', 'EMI_LOAN', 'OTHER'
+      ];
+    }
+
+    function isValidBudgetCategory(c) {
+      return c == 'OVERALL' || isValidExpenseCategory(c);
+    }
+
+    function isValidPaymentMethod(m) {
+      return m in ['UPI', 'CASH', 'DEBIT_CARD', 'CREDIT_CARD', 'BANK_TRANSFER', 'WALLET'];
+    }
+
+    function isValidIncomeSource(s) {
+      return s in [
+        'SALARY_MANUAL', 'BUSINESS', 'FREELANCE', 'BONUS_INCENTIVE',
+        'RENTAL', 'INTEREST_DIVIDEND', 'GIFT_FAMILY', 'OTHER'
+      ];
+    }
+
+    function isValidBankLedgerActionType(a) {
+      return a in [
+        'INITIAL_SYNC', 'EXPENSE_DEBIT', 'EXPENSE_REFUND_CREDIT',
+        'SIP_DEBIT', 'INVESTMENT_BUY_DEBIT', 'INVESTMENT_FEE_DEBIT',
+        'INVESTMENT_PAYOUT_CREDIT', 'SALARY_APPROVAL_CREDIT',
+        'BANK_DEPOSIT_CREDIT', 'ACCOUNT_BALANCE_SET',
+        'BUSINESS_INCOME_CREDIT', 'BUSINESS_EXPENSE_DEBIT', 'BUSINESS_ENTRY_REVERSAL'
+      ];
+    }
+
+    function isValidAdvancePaymentMode(m) {
+      return m in ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'];
+    }
+
+    function isValidBusinessProfileType(t) {
+      return t in ['BUSINESS', 'SIDE_JOB'];
+    }
+
+    function isValidBusinessEntryType(t) {
+      return t in ['INCOME', 'EXPENSE'];
+    }
+
+    function isValidSoundOrderStatus(s) {
+      return s in ['BOOKED', 'COMPLETED', 'CANCELLED'];
+    }
+
+    // 1. BankAccount Validation Blueprint
+    function isValidBankAccount(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             isValidAccountType(data.accountType) &&
+             data.bankName is string && data.bankName.size() <= 80 &&
+             data.balance is number && data.balance >= -1000000000000 && data.balance <= 100000000000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 2. Investment Validation Blueprint
+    function isValidInvestment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             isValidCategory(data.category) &&
+             data.subType is string && data.subType.size() <= 60 &&
+             data.customCategory is string && data.customCategory.size() <= 60 &&
+             data.symbol is string && data.symbol.size() <= 30 &&
+             data.exchange is string && data.exchange.size() <= 20 &&
+             data.institution is string && data.institution.size() <= 80 &&
+             data.accountRef is string && data.accountRef.size() <= 60 &&
+             isValidStatus(data.status) &&
+             isValidPriceSource(data.priceSource) &&
+             isValidDateStr(data.priceUpdatedDate) &&
+             data.investedPrincipal is number && data.investedPrincipal >= 0 && data.investedPrincipal <= 100000000000000 &&
+             data.currentValue is number && data.currentValue >= 0 && data.currentValue <= 100000000000000 &&
+             data.realizedProfit is number && data.realizedProfit >= -100000000000000 && data.realizedProfit <= 100000000000000 &&
+             data.incomeReceived is number && data.incomeReceived >= 0 && data.incomeReceived <= 100000000000000 &&
+             data.feesAndTaxes is number && data.feesAndTaxes >= 0 && data.feesAndTaxes <= 100000000000000 &&
+             data.unitsOrQuantity is number && data.unitsOrQuantity >= 0 && data.unitsOrQuantity <= 1000000000000 &&
+             data.avgBuyPrice is number && data.avgBuyPrice >= 0 && data.avgBuyPrice <= 1000000000000 &&
+             data.currentUnitPrice is number && data.currentUnitPrice >= 0 && data.currentUnitPrice <= 1000000000000 &&
+             data.monthlySipAmount is number && data.monthlySipAmount >= 0 && data.monthlySipAmount <= 100000000000 &&
+             data.expectedReturnRate is number && data.expectedReturnRate >= -100 && data.expectedReturnRate <= 200 &&
+             data.employerContribution is number && data.employerContribution >= 0 && data.employerContribution <= 100000000000000 &&
+             data.monthlyRentalIncome is number && data.monthlyRentalIncome >= 0 && data.monthlyRentalIncome <= 100000000000 &&
+             data.additionalExpenses is number && data.additionalExpenses >= 0 && data.additionalExpenses <= 100000000000000 &&
+             isValidCompounding(data.compounding) &&
+             isValidDateStr(data.startDate) &&
+             isValidDateStr(data.maturityDate) &&
+             data.linkedAccountId is string && data.linkedAccountId.size() <= 128 &&
+             data.sipDayOfMonth is int && data.sipDayOfMonth >= 0 && data.sipDayOfMonth <= 31 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 3. InvestmentTransaction Validation Blueprint
+    function isValidTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.investmentId is string && data.investmentId.size() >= 1 && data.investmentId.size() <= 128 &&
+             data.investmentName is string && data.investmentName.size() >= 1 && data.investmentName.size() <= 120 &&
+             isValidCategory(data.category) &&
+             isValidTxType(data.txType) &&
+             data.amount is number && data.amount >= 0 && data.amount <= 100000000000000 &&
+             data.units is number && data.units >= 0 && data.units <= 1000000000000 &&
+             data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000000000 &&
+             data.fees is number && data.fees >= 0 && data.fees <= 100000000000000 &&
+             data.realizedGain is number && data.realizedGain >= -100000000000000 && data.realizedGain <= 100000000000000 &&
+             isValidDateStr(data.txDate) && data.txDate.size() >= 8 &&
+             data.accountId is string && data.accountId.size() <= 128 &&
+             (!(data.txType in ['SIP_INSTALLMENT', 'BUY']) || data.amount == 0 || data.accountId.size() >= 1) &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // 4. InvestmentReminder Validation Blueprint
+    function isValidReminder(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.investmentId is string && data.investmentId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             isValidReminderType(data.reminderType) &&
+             isValidDateStr(data.dueDate) && data.dueDate.size() >= 8 &&
+             data.amount is number && data.amount >= 0 && data.amount <= 100000000000000 &&
+             data.recurringMonthly is bool &&
+             data.completed is bool &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 5. InvestmentGoal Validation Blueprint
+    function isValidGoal(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.targetAmount is number && data.targetAmount > 0 && data.targetAmount <= 100000000000000 &&
+             data.currentAllocated is number && data.currentAllocated >= 0 && data.currentAllocated <= 100000000000000 &&
+             data.targetYear is int && data.targetYear >= 2025 && data.targetYear <= 2100 &&
+             data.expectedReturn is number && data.expectedReturn >= 0 && data.expectedReturn <= 100 &&
+             data.inflationRate is number && data.inflationRate >= 0 && data.inflationRate <= 50 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 6. AttendanceRecord Validation Blueprint (docId MUST equal date YYYY-MM-DD to prevent duplicates)
+    function isValidAttendanceRecord(data, userId, dateId) {
+      return data.userId is string && data.userId == userId &&
+             data.date is string && data.date == dateId &&
+             isValidAttendanceStatus(data.status) &&
+             data.checkInTime is string && data.checkInTime.size() <= 10 &&
+             data.checkOutTime is string && data.checkOutTime.size() <= 10 &&
+             data.workingHours is number && data.workingHours >= 0 && data.workingHours <= 24 &&
+             data.overtimeHours is number && data.overtimeHours >= 0 && data.overtimeHours <= 16 &&
+             data.jobName is string && data.jobName.size() <= 100 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.locationLabel is string && data.locationLabel.size() <= 120 &&
+             data.workplaceId is string && data.workplaceId.size() <= 128 &&
+             data.gpsVerified is bool &&
+             data.gpsLat is number && data.gpsLat >= -90 && data.gpsLat <= 90 &&
+             data.gpsLng is number && data.gpsLng >= -180 && data.gpsLng <= 180 &&
+             data.gpsAccuracyMeters is number && data.gpsAccuracyMeters >= 0 && data.gpsAccuracyMeters <= 10000 &&
+             // Never allow GPS-verified flag without non-zero coordinates and valid accuracy
+             (!data.gpsVerified || (data.gpsAccuracyMeters > 0 && (data.gpsLat != 0 || data.gpsLng != 0))) &&
+             data.lateArrival is bool &&
+             data.earlyDeparture is bool &&
+             data.autoMarked is bool &&
+             data.manualCorrectionNote is string && data.manualCorrectionNote.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 7. WorkplaceLocation Validation Blueprint
+    function isValidWorkplaceLocation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.address is string && data.address.size() <= 200 &&
+             data.latitude is number && data.latitude >= -90 && data.latitude <= 90 &&
+             data.longitude is number && data.longitude >= -180 && data.longitude <= 180 &&
+             data.radiusMeters is number && data.radiusMeters >= 30 && data.radiusMeters <= 5000 &&
+             data.checkInStartTime is string && data.checkInStartTime.size() >= 4 && data.checkInStartTime.size() <= 10 &&
+             data.checkOutEndTime is string && data.checkOutEndTime.size() >= 4 && data.checkOutEndTime.size() <= 10 &&
+             data.graceMinutes is int && data.graceMinutes >= 0 && data.graceMinutes <= 180 &&
+             data.absentCutoffTime is string && data.absentCutoffTime.size() >= 4 && data.absentCutoffTime.size() <= 10 &&
+             data.geofenceEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 8. SalaryAttendanceConfig Validation Blueprint
+    function isValidSalaryAttendanceConfig(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.jobCompanyName is string && data.jobCompanyName.size() <= 100 &&
+             isValidSalaryMode(data.salaryMode) &&
+             data.monthlyBasicSalary is number && data.monthlyBasicSalary >= 0 && data.monthlyBasicSalary <= 1000000000000 &&
+             data.dailySalaryRate is number && data.dailySalaryRate >= 0 && data.dailySalaryRate <= 10000000000 &&
+             data.workingDaysPerMonth is int && data.workingDaysPerMonth >= 1 && data.workingDaysPerMonth <= 31 &&
+             isValidDailyCalcMethod(data.dailyCalcMethod) &&
+             data.halfDayWeight is number && data.halfDayWeight >= 0 && data.halfDayWeight <= 1 &&
+             data.paidLeavePaid is bool &&
+             data.weeklyOffPaid is bool &&
+             data.publicHolidayPaid is bool &&
+             data.standardDailyHours is number && data.standardDailyHours >= 1 && data.standardDailyHours <= 16 &&
+             data.overtimeHourlyRate is number && data.overtimeHourlyRate >= 0 && data.overtimeHourlyRate <= 100000000 &&
+             data.manualOtherDeductions is number && data.manualOtherDeductions >= 0 && data.manualOtherDeductions <= 1000000000000 &&
+             data.manualDeductionsIncludeAttendance is bool &&
+             data.weeklyOffDay is int && data.weeklyOffDay >= 1 && data.weeklyOffDay <= 7 &&
+             data.autoAbsentEnabled is bool &&
+             data.checkInReminderTime is string && data.checkInReminderTime.size() <= 10 &&
+             data.checkOutReminderTime is string && data.checkOutReminderTime.size() <= 10 &&
+             (!('employeeName' in data) || (data.employeeName is string && data.employeeName.size() <= 100)) &&
+             (!('employeeId' in data) || (data.employeeId is string && data.employeeId.size() <= 40)) &&
+             (!('designation' in data) || (data.designation is string && data.designation.size() <= 80)) &&
+             (!('department' in data) || (data.department is string && data.department.size() <= 80)) &&
+             (!('companyAddress' in data) || (data.companyAddress is string && data.companyAddress.size() <= 200)) &&
+             (!('companyPhone' in data) || (data.companyPhone is string && data.companyPhone.size() <= 30)) &&
+             (!('bankAccountNo' in data) || (data.bankAccountNo is string && data.bankAccountNo.size() <= 40)) &&
+             (!('panNumber' in data) || (data.panNumber is string && data.panNumber.size() <= 20)) &&
+             (!('uanNumber' in data) || (data.uanNumber is string && data.uanNumber.size() <= 24)) &&
+             (!('paymentModeLabel' in data) || (data.paymentModeLabel is string && data.paymentModeLabel.size() <= 40)) &&
+             (!('slipNotes' in data) || (data.slipNotes is string && data.slipNotes.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 9. AttendanceAuditLog Validation Blueprint (Immutable)
+    function isValidAttendanceAudit(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.date is string && data.date.size() == 10 &&
+             isValidAttendanceAuditAction(data.action) &&
+             data.previousStatus is string && data.previousStatus.size() <= 40 &&
+             data.newStatus is string && data.newStatus.size() <= 40 &&
+             data.details is string && data.details.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // 10. DailyExpense Validation Blueprint
+    function isValidDailyExpense(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.amount is number && data.amount > 0 && data.amount <= 100000000000 &&
+             isValidExpenseCategory(data.category) &&
+             data.customCategory is string && data.customCategory.size() <= 60 &&
+             isValidPaymentMethod(data.paymentMethod) &&
+             data.expenseDate is string && data.expenseDate.size() == 10 &&
+             data.expenseDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.linkedAccountId is string && data.linkedAccountId.size() >= 1 && data.linkedAccountId.size() <= 128 &&
+             data.deductedFromAccount is bool && data.deductedFromAccount == true &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 11. ExpenseBudget Validation Blueprint
+    function isValidExpenseBudget(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.yearMonth is string && data.yearMonth.size() == 7 &&
+             data.yearMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2]|CY|FY)$') &&
+             isValidBudgetCategory(data.category) &&
+             data.limitAmount is number && data.limitAmount > 0 && data.limitAmount <= 100000000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 12. MonthlyIncome Validation Blueprint
+    function isValidMonthlyIncome(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.amount is number && data.amount > 0 && data.amount <= 100000000000 &&
+             isValidIncomeSource(data.source) &&
+             data.customSource is string && data.customSource.size() <= 60 &&
+             data.incomeDate is string && data.incomeDate.size() == 10 &&
+             data.incomeDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.linkedAccountId is string && data.linkedAccountId.size() <= 128 &&
+             data.creditedToAccount is bool &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 13. BankBalanceState Validation Blueprint (isolated from Gross Salary data)
+    function isValidBankBalanceState(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.totalBankBalance is number && data.totalBankBalance >= -1000000000000 && data.totalBankBalance <= 100000000000000 &&
+             data.totalExpenseDebits is number && data.totalExpenseDebits >= 0 && data.totalExpenseDebits <= 100000000000000 &&
+             data.totalSipDebits is number && data.totalSipDebits >= 0 && data.totalSipDebits <= 100000000000000 &&
+             data.totalApprovedSalaryCredits is number && data.totalApprovedSalaryCredits >= 0 && data.totalApprovedSalaryCredits <= 100000000000000 &&
+             data.totalOtherBankDeposits is number && data.totalOtherBankDeposits >= 0 && data.totalOtherBankDeposits <= 100000000000000 &&
+             isValidBankLedgerActionType(data.lastActionType) &&
+             data.lastActionNote is string && data.lastActionNote.size() <= 240 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 14. SalaryAdvance (Upad) Validation Blueprint
+    function isValidSalaryAdvance(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.salaryYearMonth is string && data.salaryYearMonth.size() == 7 &&
+             data.salaryYearMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+             data.advanceDate is string && data.advanceDate.size() == 10 &&
+             data.advanceDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.amount is number && data.amount > 0 && data.amount <= 100000000000 &&
+             isValidAdvancePaymentMode(data.paymentMode) &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.settledInSalaryDocId is string && data.settledInSalaryDocId.size() <= 40 &&
+             (!('emiEnabled' in data) || data.emiEnabled is bool) &&
+             (!('emiGroupId' in data) || (data.emiGroupId is string && data.emiGroupId.size() <= 64)) &&
+             (!('emiIndex' in data) || (data.emiIndex is int && data.emiIndex >= 1 && data.emiIndex <= 36)) &&
+             (!('emiTotalCount' in data) || (data.emiTotalCount is int && data.emiTotalCount >= 1 && data.emiTotalCount <= 36)) &&
+             (!('emiIndex' in data) || !('emiTotalCount' in data) || data.emiIndex <= data.emiTotalCount) &&
+             (!('emiTotalAmount' in data) || (data.emiTotalAmount is number && data.emiTotalAmount >= 0 && data.emiTotalAmount <= 100000000000)) &&
+             (!('emiStartMonth' in data) || (data.emiStartMonth is string && (data.emiStartMonth.size() == 0 || (data.emiStartMonth.size() == 7 && data.emiStartMonth.matches('^[0-9]{4}-[0-9]{2}$'))))) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 15. BusinessProfile (Business / Side Job) Validation Blueprint
+    function isValidBusinessProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             isValidBusinessProfileType(data.profileType) &&
+             data.category is string && data.category.size() <= 60 &&
+             data.defaultAccountId is string && data.defaultAccountId.size() <= 128 &&
+             data.active is bool &&
+             data.notes is string && data.notes.size() <= 300 &&
+             (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 100)) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
+             (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80)) &&
+             (!('billTerms' in data) || (data.billTerms is string && data.billTerms.size() <= 400)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 16. BusinessEntry (Business Income & Expense Ledger) Validation Blueprint
+    function isValidBusinessEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.businessId is string && data.businessId.size() >= 1 && data.businessId.size() <= 128 &&
+             data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 100 &&
+             isValidBusinessEntryType(data.entryType) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.amount is number && data.amount > 0 && data.amount <= 1000000000000 &&
+             data.entryDate is string && data.entryDate.size() == 10 &&
+             data.entryDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             isValidPaymentMethod(data.paymentMethod) &&
+             data.linkedAccountId is string && data.linkedAccountId.size() <= 128 &&
+             data.syncedToBank is bool &&
+             (!data.syncedToBank || data.linkedAccountId.size() >= 1) &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 17. PrePlanExpense (Monthly Pre-Planned Fixed Expense / EMI / Utility Bill)
+    function isValidPrePlanExpense(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             isValidExpenseCategory(data.category) &&
+             data.plannedAmount is number && data.plannedAmount > 0 && data.plannedAmount <= 100000000000 &&
+             data.dueDayOfMonth is int && data.dueDayOfMonth >= 1 && data.dueDayOfMonth <= 31 &&
+             data.recurringMonthly is bool &&
+             data.startYearMonth is string && data.startYearMonth.size() == 7 &&
+             data.startYearMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+             data.targetYearMonth is string &&
+             (data.targetYearMonth == '' || data.targetYearMonth.matches('^[0-9]{4}-[0-9]{2}$')) &&
+             (data.recurringMonthly || data.targetYearMonth.size() == 7) &&
+             data.defaultAccountId is string && data.defaultAccountId.size() <= 128 &&
+             data.active is bool &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 18. PrePlanPayment (Per-Month Paid Confirmation + Optional Daily Expense Link)
+    function isValidPrePlanPayment(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.prePlanItemId is string && data.prePlanItemId.size() >= 1 && data.prePlanItemId.size() <= 128 &&
+             data.yearMonth is string && data.yearMonth.size() == 7 &&
+             data.yearMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+             data.paid is bool &&
+             data.actualAmount is number && data.actualAmount > 0 && data.actualAmount <= 100000000000 &&
+             data.paidDate is string && data.paidDate.size() == 10 &&
+             data.paidDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.linkedExpenseId is string && data.linkedExpenseId.size() <= 128 &&
+             data.linkedAccountId is string && data.linkedAccountId.size() <= 128 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 19. SoundOrder (Event / Sound Booking Order with Income, Expense Total & Net Saving)
+    function isValidSoundOrder(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.businessId is string && data.businessId.size() >= 1 && data.businessId.size() <= 128 &&
+             data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 100 &&
+             data.orderTitle is string && data.orderTitle.size() >= 1 && data.orderTitle.size() <= 120 &&
+             data.clientName is string && data.clientName.size() <= 100 &&
+             (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 30)) &&
+             (!('serviceDetails' in data) || (data.serviceDetails is string && data.serviceDetails.size() <= 300)) &&
+             (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 40)) &&
+             data.venue is string && data.venue.size() <= 120 &&
+             data.eventDate is string && data.eventDate.size() == 10 &&
+             data.eventDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             isValidSoundOrderStatus(data.status) &&
+             data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000000000 &&
+             data.receivedAmount is number && data.receivedAmount >= 0 && data.receivedAmount <= 1000000000000 &&
+             data.totalExpense is number && data.totalExpense >= 0 && data.totalExpense <= 1000000000000 &&
+             isValidPaymentMethod(data.paymentMethod) &&
+             data.syncedToBank is bool &&
+             data.linkedAccountId is string && data.linkedAccountId.size() <= 128 &&
+             (!data.syncedToBank || data.linkedAccountId.size() >= 1) &&
+             data.syncedNetAmount is number && data.syncedNetAmount >= -1000000000000 && data.syncedNetAmount <= 1000000000000 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 20. SoundOrderExpense (Itemized Expense Linked to a SoundOrder, e.g., Tempo Rent, Helper, Diesel)
+    function isValidSoundOrderExpense(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.orderId is string && data.orderId.size() >= 1 && data.orderId.size() <= 128 &&
+             data.businessId is string && data.businessId.size() >= 1 && data.businessId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.amount is number && data.amount > 0 && data.amount <= 100000000000 &&
+             data.expenseDate is string && data.expenseDate.size() == 10 &&
+             data.expenseDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // User-scoped subcollections
+    match /users/{userId} {
+
+      // Linked Bank / Cash / Demat Accounts
+      match /accounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(accountId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(accountId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'accountType', 'bankName', 'balance', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'accountType', 'bankName', 'balance', 'createdAt', 'updatedAt']) &&
+                         isValidBankAccount(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(accountId) &&
+                         isValidBankAccount(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'accountType', 'bankName', 'balance', 'updatedAt'])
+                         );
+        allow delete: if isOwner(userId) && isValidId(accountId);
+      }
+
+      // Investment Holdings
+      match /investments/{investmentId} {
+        allow get: if isOwner(userId) && isValidId(investmentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(investmentId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'category', 'subType', 'customCategory',
+                           'symbol', 'exchange', 'institution', 'accountRef', 'status',
+                           'priceSource', 'priceUpdatedDate', 'investedPrincipal', 'currentValue',
+                           'realizedProfit', 'incomeReceived', 'feesAndTaxes', 'unitsOrQuantity',
+                           'avgBuyPrice', 'currentUnitPrice', 'monthlySipAmount', 'expectedReturnRate',
+                           'employerContribution', 'monthlyRentalIncome', 'additionalExpenses',
+                           'compounding', 'startDate', 'maturityDate', 'linkedAccountId',
+                           'sipDayOfMonth', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'category', 'subType', 'customCategory',
+                           'symbol', 'exchange', 'institution', 'accountRef', 'status',
+                           'priceSource', 'priceUpdatedDate', 'investedPrincipal', 'currentValue',
+                           'realizedProfit', 'incomeReceived', 'feesAndTaxes', 'unitsOrQuantity',
+                           'avgBuyPrice', 'currentUnitPrice', 'monthlySipAmount', 'expectedReturnRate',
+                           'employerContribution', 'monthlyRentalIncome', 'additionalExpenses',
+                           'compounding', 'startDate', 'maturityDate', 'linkedAccountId',
+                           'sipDayOfMonth', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidInvestment(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(investmentId) &&
+                         isValidInvestment(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['currentUnitPrice', 'currentValue', 'priceSource', 'priceUpdatedDate', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'investedPrincipal', 'currentValue', 'realizedProfit', 'incomeReceived',
+                             'feesAndTaxes', 'unitsOrQuantity', 'avgBuyPrice', 'currentUnitPrice',
+                             'employerContribution', 'status', 'priceUpdatedDate', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'category', 'subType', 'customCategory', 'symbol', 'exchange',
+                             'institution', 'accountRef', 'status', 'priceSource', 'priceUpdatedDate',
+                             'investedPrincipal', 'currentValue', 'realizedProfit', 'incomeReceived',
+                             'feesAndTaxes', 'unitsOrQuantity', 'avgBuyPrice', 'currentUnitPrice',
+                             'monthlySipAmount', 'expectedReturnRate', 'employerContribution',
+                             'monthlyRentalIncome', 'additionalExpenses', 'compounding', 'startDate',
+                             'maturityDate', 'linkedAccountId', 'sipDayOfMonth', 'notes', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isOwner(userId) && isValidId(investmentId);
+      }
+
+      // Investment Transactions & Audit Log
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'investmentId', 'investmentName', 'category', 'txType',
+                           'amount', 'units', 'unitPrice', 'fees', 'realizedGain',
+                           'txDate', 'accountId', 'notes', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'investmentId', 'investmentName', 'category', 'txType',
+                           'amount', 'units', 'unitPrice', 'fees', 'realizedGain',
+                           'txDate', 'accountId', 'notes', 'createdAt'
+                         ]) &&
+                         isValidTransaction(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(transactionId);
+      }
+
+      // Investment Reminders
+      match /reminders/{reminderId} {
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'investmentId', 'title', 'reminderType', 'dueDate',
+                           'amount', 'recurringMonthly', 'completed', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'investmentId', 'title', 'reminderType', 'dueDate',
+                           'amount', 'recurringMonthly', 'completed', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidReminder(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(reminderId) &&
+                         isValidReminder(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'dueDate', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'reminderType', 'dueDate', 'amount', 'recurringMonthly', 'completed', 'notes', 'updatedAt'])
+                         );
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      // Wealth Goals
+      match /goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(goalId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'targetAmount', 'currentAllocated',
+                           'targetYear', 'expectedReturn', 'inflationRate', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'targetAmount', 'currentAllocated',
+                           'targetYear', 'expectedReturn', 'inflationRate', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGoal(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(goalId) &&
+                         isValidGoal(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'targetAmount', 'currentAllocated', 'targetYear',
+                           'expectedReturn', 'inflationRate', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      // MODULE 22: Personal Daily Job Attendance (doc ID = YYYY-MM-DD prevents duplicate entries)
+      match /attendance/{dateId} {
+        allow get: if isOwner(userId) && isValidDateDocId(dateId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidDateDocId(dateId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'date', 'status', 'checkInTime', 'checkOutTime',
+                           'workingHours', 'overtimeHours', 'jobName', 'notes', 'locationLabel',
+                           'workplaceId', 'gpsVerified', 'gpsLat', 'gpsLng', 'gpsAccuracyMeters',
+                           'lateArrival', 'earlyDeparture', 'autoMarked', 'manualCorrectionNote',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'date', 'status', 'checkInTime', 'checkOutTime',
+                           'workingHours', 'overtimeHours', 'jobName', 'notes', 'locationLabel',
+                           'workplaceId', 'gpsVerified', 'gpsLat', 'gpsLng', 'gpsAccuracyMeters',
+                           'lateArrival', 'earlyDeparture', 'autoMarked', 'manualCorrectionNote',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAttendanceRecord(incoming(), userId, dateId);
+        allow update: if isOwner(userId) &&
+                         isValidDateDocId(dateId) &&
+                         isValidAttendanceRecord(incoming(), userId, dateId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().date == existing().date &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: Automatic GPS Check-Out
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'checkOutTime', 'workingHours', 'overtimeHours', 'earlyDeparture', 'updatedAt'
+                           ]) ||
+                           // Action: Manual Edit / Correction
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'checkInTime', 'checkOutTime', 'workingHours', 'overtimeHours',
+                             'jobName', 'notes', 'locationLabel', 'workplaceId', 'gpsVerified',
+                             'gpsLat', 'gpsLng', 'gpsAccuracyMeters', 'lateArrival', 'earlyDeparture',
+                             'autoMarked', 'manualCorrectionNote', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isOwner(userId) && isValidDateDocId(dateId);
+      }
+
+      // Personal Workplace GPS Locations
+      match /workplaces/{workplaceId} {
+        allow get: if isOwner(userId) && isValidId(workplaceId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(workplaceId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'address', 'latitude', 'longitude', 'radiusMeters',
+                           'checkInStartTime', 'checkOutEndTime', 'graceMinutes', 'absentCutoffTime',
+                           'geofenceEnabled', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'address', 'latitude', 'longitude', 'radiusMeters',
+                           'checkInStartTime', 'checkOutEndTime', 'graceMinutes', 'absentCutoffTime',
+                           'geofenceEnabled', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWorkplaceLocation(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(workplaceId) &&
+                         isValidWorkplaceLocation(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['geofenceEnabled', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'address', 'latitude', 'longitude', 'radiusMeters',
+                             'checkInStartTime', 'checkOutEndTime', 'graceMinutes',
+                             'absentCutoffTime', 'geofenceEnabled', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isOwner(userId) && isValidId(workplaceId);
+      }
+
+      // Personal Salary & Attendance Settings
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'jobCompanyName', 'salaryMode', 'monthlyBasicSalary', 'dailySalaryRate',
+                           'workingDaysPerMonth', 'dailyCalcMethod', 'halfDayWeight', 'paidLeavePaid',
+                           'weeklyOffPaid', 'publicHolidayPaid', 'standardDailyHours', 'overtimeHourlyRate',
+                           'manualOtherDeductions', 'manualDeductionsIncludeAttendance', 'weeklyOffDay',
+                           'autoAbsentEnabled', 'checkInReminderTime', 'checkOutReminderTime',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'jobCompanyName', 'salaryMode', 'monthlyBasicSalary', 'dailySalaryRate',
+                           'workingDaysPerMonth', 'dailyCalcMethod', 'halfDayWeight', 'paidLeavePaid',
+                           'weeklyOffPaid', 'publicHolidayPaid', 'standardDailyHours', 'overtimeHourlyRate',
+                           'manualOtherDeductions', 'manualDeductionsIncludeAttendance', 'weeklyOffDay',
+                           'autoAbsentEnabled', 'checkInReminderTime', 'checkOutReminderTime',
+                           'employeeName', 'employeeId', 'designation', 'department',
+                           'companyAddress', 'companyPhone', 'bankAccountNo', 'panNumber',
+                           'uanNumber', 'paymentModeLabel', 'slipNotes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSalaryAttendanceConfig(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(settingId) &&
+                         isValidSalaryAttendanceConfig(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'jobCompanyName', 'salaryMode', 'monthlyBasicSalary', 'dailySalaryRate',
+                           'workingDaysPerMonth', 'dailyCalcMethod', 'halfDayWeight', 'paidLeavePaid',
+                           'weeklyOffPaid', 'publicHolidayPaid', 'standardDailyHours', 'overtimeHourlyRate',
+                           'manualOtherDeductions', 'manualDeductionsIncludeAttendance', 'weeklyOffDay',
+                           'autoAbsentEnabled', 'checkInReminderTime', 'checkOutReminderTime',
+                           'employeeName', 'employeeId', 'designation', 'department',
+                           'companyAddress', 'companyPhone', 'bankAccountNo', 'panNumber',
+                           'uanNumber', 'paymentModeLabel', 'slipNotes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(settingId);
+      }
+
+      // Immutable Attendance Audit Log
+      match /attendance_audit/{auditId} {
+        allow get: if isOwner(userId) && isValidId(auditId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(auditId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'date', 'action', 'previousStatus', 'newStatus', 'details', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'date', 'action', 'previousStatus', 'newStatus', 'details', 'createdAt'
+                         ]) &&
+                         isValidAttendanceAudit(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(auditId);
+      }
+
+      // Daily Expense Entries
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'amount', 'category', 'customCategory',
+                           'paymentMethod', 'expenseDate', 'linkedAccountId',
+                           'deductedFromAccount', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'amount', 'category', 'customCategory',
+                           'paymentMethod', 'expenseDate', 'linkedAccountId',
+                           'deductedFromAccount', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidDailyExpense(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidDailyExpense(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'amount', 'category', 'customCategory',
+                           'paymentMethod', 'expenseDate', 'linkedAccountId',
+                           'deductedFromAccount', 'notes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      // Monthly & Category Expense Budgets
+      match /expense_budgets/{budgetId} {
+        allow get: if isOwner(userId) && isValidId(budgetId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(budgetId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'yearMonth', 'category', 'limitAmount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'yearMonth', 'category', 'limitAmount', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidExpenseBudget(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(budgetId) &&
+                         isValidExpenseBudget(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'yearMonth', 'category', 'limitAmount', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(budgetId);
+      }
+
+      // Extra Monthly Income Entries (for Monthly Savings & Cash-in-Hand Report)
+      match /incomes/{incomeId} {
+        allow get: if isOwner(userId) && isValidId(incomeId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(incomeId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'amount', 'source', 'customSource',
+                           'incomeDate', 'linkedAccountId', 'creditedToAccount',
+                           'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'amount', 'source', 'customSource',
+                           'incomeDate', 'linkedAccountId', 'creditedToAccount',
+                           'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMonthlyIncome(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(incomeId) &&
+                         isValidMonthlyIncome(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'amount', 'source', 'customSource',
+                           'incomeDate', 'linkedAccountId', 'creditedToAccount',
+                           'notes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(incomeId);
+      }
+
+      // Live Bank Balance State (singleton doc 'current', strictly isolated from Gross Salary settings)
+      match /bank_balance_state/{stateId} {
+        allow get: if isOwner(userId) && stateId == 'current';
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         stateId == 'current' &&
+                         incoming().keys().hasAll([
+                           'userId', 'totalBankBalance', 'totalExpenseDebits', 'totalSipDebits',
+                           'totalApprovedSalaryCredits', 'totalOtherBankDeposits',
+                           'lastActionType', 'lastActionNote', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'totalBankBalance', 'totalExpenseDebits', 'totalSipDebits',
+                           'totalApprovedSalaryCredits', 'totalOtherBankDeposits',
+                           'lastActionType', 'lastActionNote', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidBankBalanceState(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         stateId == 'current' &&
+                         isValidBankBalanceState(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalBankBalance', 'totalExpenseDebits', 'totalSipDebits',
+                           'totalApprovedSalaryCredits', 'totalOtherBankDeposits',
+                           'lastActionType', 'lastActionNote', 'updatedAt'
+                         ]);
+        allow delete: if false;
+      }
+
+      // Salary Advance (Upad) Withdrawals deducted at Salary Approval
+      match /salary_advances/{advanceId} {
+        allow get: if isOwner(userId) && isValidId(advanceId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(advanceId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'salaryYearMonth', 'advanceDate', 'amount',
+                           'paymentMode', 'notes', 'settledInSalaryDocId',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'salaryYearMonth', 'advanceDate', 'amount',
+                           'paymentMode', 'notes', 'settledInSalaryDocId',
+                           'emiEnabled', 'emiGroupId', 'emiIndex', 'emiTotalCount',
+                           'emiTotalAmount', 'emiStartMonth',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSalaryAdvance(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(advanceId) &&
+                         isValidSalaryAdvance(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['settledInSalaryDocId', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'salaryYearMonth', 'advanceDate', 'amount',
+                             'paymentMode', 'notes',
+                             'emiEnabled', 'emiGroupId', 'emiIndex', 'emiTotalCount',
+                             'emiTotalAmount', 'emiStartMonth',
+                             'updatedAt'
+                           ])
+                         );
+        allow delete: if isOwner(userId) && isValidId(advanceId);
+      }
+
+      // Business / Side-Job Profiles (e.g. Sound Business, Freelance, Shop)
+      match /businesses/{businessId} {
+        allow get: if isOwner(userId) && isValidId(businessId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'profileType', 'category',
+                           'defaultAccountId', 'active', 'notes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'profileType', 'category',
+                           'defaultAccountId', 'active', 'notes',
+                           'ownerName', 'phoneNumber', 'address', 'upiId', 'billTerms',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidBusinessProfile(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(businessId) &&
+                         isValidBusinessProfile(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'profileType', 'category',
+                           'defaultAccountId', 'active', 'notes',
+                           'ownerName', 'phoneNumber', 'address', 'upiId', 'billTerms',
+                           'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(businessId);
+      }
+
+      // Business / Side-Job Income & Expense Ledger Entries
+      match /business_entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'businessId', 'businessName', 'entryType',
+                           'title', 'category', 'amount', 'entryDate',
+                           'paymentMethod', 'linkedAccountId', 'syncedToBank',
+                           'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'businessId', 'businessName', 'entryType',
+                           'title', 'category', 'amount', 'entryDate',
+                           'paymentMethod', 'linkedAccountId', 'syncedToBank',
+                           'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidBusinessEntry(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         isValidBusinessEntry(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'businessId', 'businessName', 'entryType',
+                           'title', 'category', 'amount', 'entryDate',
+                           'paymentMethod', 'linkedAccountId', 'syncedToBank',
+                           'notes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      // Monthly Pre-Plan Fixed Expenses & EMIs
+      match /preplan_expenses/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'category', 'plannedAmount', 'dueDayOfMonth',
+                           'recurringMonthly', 'startYearMonth', 'targetYearMonth',
+                           'defaultAccountId', 'active', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'category', 'plannedAmount', 'dueDayOfMonth',
+                           'recurringMonthly', 'startYearMonth', 'targetYearMonth',
+                           'defaultAccountId', 'active', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPrePlanExpense(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidPrePlanExpense(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'plannedAmount', 'dueDayOfMonth',
+                           'recurringMonthly', 'startYearMonth', 'targetYearMonth',
+                           'defaultAccountId', 'active', 'notes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // Per-Month Pre-Plan Payment Records (doc ID = YYYY-MM_<itemId>)
+      match /preplan_payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'prePlanItemId', 'yearMonth', 'paid', 'actualAmount',
+                           'paidDate', 'linkedExpenseId', 'linkedAccountId', 'notes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'prePlanItemId', 'yearMonth', 'paid', 'actualAmount',
+                           'paidDate', 'linkedExpenseId', 'linkedAccountId', 'notes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPrePlanPayment(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         isValidPrePlanPayment(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'paid', 'actualAmount', 'paidDate', 'linkedExpenseId',
+                           'linkedAccountId', 'notes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(paymentId);
+      }
+
+      // Sound / Event Business Orders
+      match /sound_orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'businessId', 'businessName', 'orderTitle', 'clientName',
+                           'venue', 'eventDate', 'status', 'totalAmount', 'receivedAmount',
+                           'totalExpense', 'paymentMethod', 'syncedToBank', 'linkedAccountId',
+                           'syncedNetAmount', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'businessId', 'businessName', 'orderTitle', 'clientName',
+                           'clientPhone', 'serviceDetails', 'invoiceNumber',
+                           'venue', 'eventDate', 'status', 'totalAmount', 'receivedAmount',
+                           'totalExpense', 'paymentMethod', 'syncedToBank', 'linkedAccountId',
+                           'syncedNetAmount', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSoundOrder(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(orderId) &&
+                         isValidSoundOrder(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'totalExpense', 'syncedNetAmount', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'businessId', 'businessName', 'orderTitle', 'clientName',
+                             'clientPhone', 'serviceDetails', 'invoiceNumber',
+                             'venue', 'eventDate', 'status', 'totalAmount', 'receivedAmount',
+                             'totalExpense', 'paymentMethod', 'syncedToBank', 'linkedAccountId',
+                             'syncedNetAmount', 'notes', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isOwner(userId) && isValidId(orderId);
+      }
+
+      // Itemized Order Expenses linked to Sound Orders
+      match /sound_order_expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'orderId', 'businessId', 'title', 'category',
+                           'amount', 'expenseDate', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'orderId', 'businessId', 'title', 'category',
+                           'amount', 'expenseDate', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSoundOrderExpense(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidSoundOrderExpense(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().orderId == existing().orderId &&
+                         incoming().businessId == existing().businessId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'amount', 'expenseDate', 'notes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+    }
+  }
+}
